@@ -17,6 +17,8 @@ from typing_extensions import TypedDict
 import nemo_relay
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from langgraph.graph import CompiledStateGraph
 
     from nemo_relay.integrations.langgraph import NemoRelayCallbackHandler
@@ -424,11 +426,15 @@ def test_create_tool_node_preserves_command_and_error_handling(
     }
 
 
+def _handle_value_error(error: ValueError) -> str:
+    return f"handled: {error}"
+
+
 @pytest.mark.parametrize("use_async", [False, True])
-@pytest.mark.parametrize("policy", [ValueError, (ValueError,)])
+@pytest.mark.parametrize("policy", [ValueError, (ValueError,), _handle_value_error])
 def test_create_tool_node_preserves_selective_error_handling(
     use_async: bool,
-    policy: type[ValueError] | tuple[type[ValueError], ...],
+    policy: type[ValueError] | tuple[type[ValueError], ...] | Callable[[ValueError], str],
 ) -> None:
     from langchain_core.messages import AIMessage
     from langchain_core.tools import tool

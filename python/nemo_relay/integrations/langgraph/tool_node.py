@@ -12,7 +12,7 @@ from langchain_core.messages import ToolMessage
 from langchain_core.tools import BaseTool
 from langgraph.errors import GraphBubbleUp
 from langgraph.prebuilt import ToolNode
-from langgraph.prebuilt.tool_node import ToolCallRequest, ToolInvocationError
+from langgraph.prebuilt.tool_node import ToolCallRequest, ToolInvocationError, _infer_handled_types
 from langgraph.types import Command
 
 import nemo_relay
@@ -45,6 +45,10 @@ def _handle_tool_error(error: Exception, policy: object) -> str:
     if isinstance(policy, str):
         return policy
     if callable(policy):
+        # ToolNode only hands a callable the exception types its first parameter
+        # is annotated with; anything else propagates.
+        if not isinstance(error, _infer_handled_types(cast(Callable[..., str], policy))):
+            raise error
         return cast(Callable[[Exception], str], policy)(error)
     raise ValueError(f"unexpected handle_tool_errors value: {policy}")
 
