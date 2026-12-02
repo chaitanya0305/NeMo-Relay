@@ -12,7 +12,9 @@ from uuid import UUID
 from nemo_relay.integrations.deepagents._events import emit_mark, event_base_name
 from nemo_relay.integrations.langgraph.callbacks import NemoRelayCallbackHandler as LangGraphNemoRelayCallbackHandler
 
-_GraphEventKey = tuple[str | None, str | None, tuple[str, ...]]
+# A resume is a new graph run with its own run ID, so an interrupt and the
+# resume that answers it are paired by the checkpoint they share.
+_GraphEventKey = tuple[str | None, tuple[str, ...]]
 
 
 class NemoRelayDeepAgentsCallbackHandler(LangGraphNemoRelayCallbackHandler):
@@ -113,12 +115,11 @@ class NemoRelayDeepAgentsCallbackHandler(LangGraphNemoRelayCallbackHandler):
 
     @staticmethod
     def _graph_event_key(data: Mapping[str, Any]) -> _GraphEventKey:
-        run_id = NemoRelayDeepAgentsCallbackHandler._string_or_none(data.get("run_id"))
         checkpoint_id = NemoRelayDeepAgentsCallbackHandler._string_or_none(data.get("checkpoint_id"))
         checkpoint_ns = data.get("checkpoint_ns")
         if not isinstance(checkpoint_ns, Sequence) or isinstance(checkpoint_ns, str | bytes | bytearray):
-            return (run_id, checkpoint_id, ())
-        return (run_id, checkpoint_id, tuple(str(part) for part in checkpoint_ns))
+            return (checkpoint_id, ())
+        return (checkpoint_id, tuple(str(part) for part in checkpoint_ns))
 
     @staticmethod
     def _string_or_none(value: Any) -> str | None:

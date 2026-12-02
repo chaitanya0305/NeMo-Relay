@@ -467,6 +467,47 @@ def test_callback_handler_emits_human_in_the_loop_marks(
     assert _mark_metadata(marks[1])["phase"] == "resume"
 
 
+def test_callback_handler_pairs_human_in_the_loop_resume_from_a_new_run(
+    subscribed_events: list[nemo_relay.Event],
+    callback_handler: deepagents_integration.NemoRelayDeepAgentsCallbackHandler,
+) -> None:
+    from langgraph.checkpoint.memory import InMemorySaver
+    from langgraph.graph import END, START, StateGraph
+    from langgraph.types import Command, interrupt
+
+    class _ApprovalState(TypedDict):
+        decision: str
+
+    def await_approval(_state: _ApprovalState) -> _ApprovalState:
+        decision = interrupt(
+            {
+                "action_requests": [{"name": "edit_file", "args": {}, "description": "Requires approval"}],
+                "review_configs": [{"action_name": "edit_file", "allowed_decisions": ["approve"]}],
+            }
+        )
+        return {"decision": str(decision)}
+
+    builder = StateGraph(_ApprovalState)
+    builder.add_node("await_approval", await_approval)
+    builder.add_edge(START, "await_approval")
+    builder.add_edge("await_approval", END)
+    graph = builder.compile(checkpointer=InMemorySaver())
+    config: Any = {"configurable": {"thread_id": "hitl-thread"}, "callbacks": [callback_handler]}
+
+    with nemo_relay.scope.scope("request", nemo_relay.ScopeType.Agent):
+        graph.invoke({"decision": ""}, config)
+        # Resuming is a separate graph run, so LangGraph reports it under a new run ID.
+        graph.invoke(Command(resume="approve"), config)
+
+    nemo_relay.subscribers.flush()
+    marks = _filter_mark_events(subscribed_events)
+    assert [mark.name for mark in marks] == [
+        "DeepAgents Human In The Loop Interrupt",
+        "DeepAgents Human In The Loop Resume",
+    ]
+    assert _mark_data(marks[0])["run_id"] != _mark_data(marks[1])["run_id"]
+
+
 def test_callback_handler_falls_back_for_non_hitl_interrupt(
     subscribed_events: list[nemo_relay.Event],
     callback_handler: deepagents_integration.NemoRelayDeepAgentsCallbackHandler,
